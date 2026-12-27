@@ -1,0 +1,45 @@
+[package]
+name = "astra"
+version = "2.1.1"
+license = "MIT"
+edition = "2024"
+publish = false
+
+[dependencies]
+wgpu = { version = "27", default-features = false, features = ["std", "dx12", "static-dxc", "vulkan", "wgsl"] }
+winit = "0.30"
+bytemuck = { version = "1", features = ["derive"] }
+pollster = "0.4"
+glam = { version = "0.30", features = ["bytemuck", "serde"] }
+png = "0.18"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+postcard = { version = "1.2", default-features = false }
+cpal = "0.16"
+fontdue = "0.9"
+miniz_oxide = "0.8"
+lewton = "0.10"
+iroh = { version = "1.7", default-features = false, features = ["tls-ring-ml-kem"] }
+iroh-mdns-address-lookup = "0.6"
+argon2 = "0.5"
+rand = "0.9"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "io-util"] }
+
+[target.'cfg(windows)'.dependencies]
+clipboard-win = "5"
+windows-sys = { version = "0.61", features = ["Win32_UI_Input_XboxController", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_System_Threading", "Win32_Storage_FileSystem"] }
+
+[build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = 3
+strip = true
+codegen-units = 16
+
+[profile.dev]
+opt-level = 1
+debug = false
+
+[profile.dev.package."*"]
+opt-level = 2

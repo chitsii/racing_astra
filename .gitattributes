@@ -1,0 +1,17 @@
+# Keep Rust, WGSL and the build tools identical across Windows checkouts.
+* text=auto eol=lf
+*.bin binary
+*.car binary
+*.lod binary
+*.ogg binary
+*.ttf binary
+*.ico binary
+*.png binary
+*.jpg binary
+*.webp binary
+
+# Preserve upstream notices and the import record as originally packaged.
+docs/DXC-LICENSES.txt -text -whitespace
+docs/THIRD_PARTY.txt -text -whitespace
+docs/ENVIRONMENT.md -text
+docs/engine-source.sha256 -text

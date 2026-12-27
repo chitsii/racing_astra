@@ -1,0 +1,15 @@
+.env
+.venv/
+/source_art/
+/dist/
+*.log
+*.zip
+.pytest_cache/
+__pycache__/
+/target/
+/shots/
+node_modules/
+/previs/out/agy.log
+/assets/dxcompiler.dll
+/assets/dxil.dll
+/assets/DXC-NOTICES.txt
