@@ -15,7 +15,9 @@ Windows 10 / 11（x64）向けの 3D アクションレースで、最大 8 台�
 
 ## 技術と実装
 
-Rust で実装し、[描画](src/gpu.rs)には wgpu（Vulkan、DirectX 12）を使っています。海面や大気の描画は `racing` のエンジンから取り込みました。Windows 版は `mach-dxcompiler-rs` 経由で DirectX Shader Compiler を静的にリンクしています。
+ゲーム本体は Rust で実装し、[描画](src/gpu.rs)には wgpu（Vulkan、DirectX 12）を使っています。
+
+日中の[空の色](shaders/sky.wgsl)は、大気中で太陽光がどのように散乱するかを計算して求めます。海のあるコースでは、波長の異なる波を GPU 上で合成し、波の傾きに合わせて[空を水面に映します](shaders/sea.wgsl)。
 
 シミュレーションは毎秒 120 回の固定ステップで進めます。車両の挙動計算から[コース上の判定](src/race/breakline.rs)まで、この 1/120 秒を 1 ティックとして扱います。
 

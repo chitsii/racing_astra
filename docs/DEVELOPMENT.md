@@ -74,7 +74,7 @@ uv pip install numpy pillow
 | フレンド対戦の接続、入力履歴、再同期 | [link.rs](../src/link.rs)、[rollback.rs](../src/rollback.rs)、[anchor.rs](../src/rollback/anchor.rs) |
 | バトル練習と結果画面からの再挑戦 | [school.rs](../src/game/school.rs)、[retry.rs](../src/game/retry.rs) |
 
-描画エンジンの一部は `racing` から取り込みました。[取り込み時点の SHA-256](engine-source.sha256) は元の 23 ファイルの記録です。
+海面や大気の描画コードは、別のプロジェクト（開発名 `racing`）から取り込みました。[元の 23 ファイルの SHA-256](engine-source.sha256) は取り込み時点の記録です。本作のビルドに元のプロジェクトは不要です。
 
 `tools` の素材制作用スクリプトで使うライブラリは [requirements.txt](../tools/requirements.txt) に記載しています。元の録音やスキャンデータなどの制作途中のファイルはリポジトリに含めていません。素材を作り直す場合のみ、対応する元データを `source_art` に用意します。
 
