@@ -1,4 +1,4 @@
-//! Keep the Windows event loop alive while the driver compiles shaders.
+//! Keep the native event loop alive while the driver compiles shaders.
 //! The loading image is a clean game frame from a Meridian battle replay.
 use super::*;
 use fontdue::{Font, FontSettings};
@@ -7,6 +7,8 @@ use std::sync::atomic::{AtomicU8, Ordering};
 type Worker = JoinHandle<std::result::Result<Display, String>>;
 
 pub(super) struct Loading {
+    #[cfg(target_os = "macos")]
+    splash: Option<crate::mac::Splash>,
     window: Arc<Window>,
     job: Worker,
     start: Instant,
@@ -23,7 +25,7 @@ impl Loading {
         let win = window.clone();
         let track = app.g.track.clone();
         let profile = app.g.profile.clone();
-        // Win32 exposes the raw handle only on the owning UI thread.
+        // Both AppKit and Win32 require the owning UI thread.
         // Create the surface here, then transfer it with its instance.
         let instance = Gpu::instance(app.backends)?;
         let surface = instance.create_surface(window.clone())?;
@@ -33,11 +35,19 @@ impl Loading {
         let job = std::thread::Builder::new()
             .name("graphics".into()).stack_size(8 * 1024 * 1024)
             .spawn(move || {
-                Display::load(win, &profile, &track, (instance,surface), size, &stage)
-                    .map_err(|e| e.to_string())
+                let load = || Display::load(win, &profile, &track, (instance,surface), size, &stage)
+                    .map_err(|e| e.to_string());
+                #[cfg(target_os = "macos")]
+                return objc2::rc::autoreleasepool(|_| load());
+                #[cfg(not(target_os = "macos"))]
+                load()
             })?;
         let image = Card::new()?;
-        let mut loading = Self { window, job, start, status, image, next: start };
+        let mut loading = Self {
+            #[cfg(target_os = "macos")]
+            splash: if app.smoke { None } else { crate::mac::Splash::attach(&window) },
+            window, job, start, status, image, next: start
+        };
         loading.paint(true);
         Ok(loading)
     }
@@ -53,7 +63,12 @@ impl Loading {
         if !force && Instant::now() < self.next { return }
         let stage = self.status.load(Ordering::Relaxed);
         self.image.update(stage, self.start.elapsed().as_secs_f32());
+        #[cfg(windows)]
         self.image.present(&self.window);
+        #[cfg(target_os = "macos")]
+        if let Some(splash) = &self.splash {
+            splash.paint(&self.image.pixels, W, H);
+        }
         self.next = Instant::now() + Duration::from_millis(66);
     }
 
@@ -88,7 +103,7 @@ fn blend(old: u32, new: u32, alpha: u32) -> u32 {
 }
 
 fn font(name: &str) -> Result<Font> {
-    let data = std::fs::read(format!("assets/{name}.ttf"))?;
+    let data = std::fs::read(crate::resources::path(format!("assets/{name}.ttf")))?;
     Ok(Font::from_bytes(data, FontSettings { scale: 72., ..Default::default() })?)
 }
 
@@ -113,7 +128,7 @@ fn label(pixels: &mut [u32], face: &Font, text: &str, at: (usize,usize), size: f
 impl Card {
     fn new() -> Result<Self> {
         let mut pixels = vec![0x060b14;W*H];
-        if let Ok(file) = std::fs::File::open("assets/ignition.png")
+        if let Ok(file) = std::fs::File::open(crate::resources::path("assets/ignition.png"))
             && let Ok(mut reader) = png::Decoder::new(std::io::BufReader::new(file)).read_info()
             && (reader.info().width,reader.info().height)==(W as u32,H as u32)
         {
@@ -206,8 +221,6 @@ impl Card {
         }
     }
 
-    #[cfg(not(windows))]
-    fn present(&self,_window:&Window) {}
 }
 
 #[cfg(test)]

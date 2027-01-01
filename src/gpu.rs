@@ -4,11 +4,28 @@ use std::path::PathBuf;
 use wgpu::{util::DeviceExt, *};
 mod scenery;
 mod effects;
+#[cfg(test)]
+mod metal_tests;
 mod temporal;
 pub use effects::Effects;
 pub use scenery::Scenery;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+pub fn backends(args:&[String])->Result<Backends>{
+    let available = if cfg!(target_os="macos"){Backends::METAL}
+        else if cfg!(windows){Backends::VULKAN|Backends::DX12}
+        else{Backends::VULKAN};
+    let mut requested=Backends::empty();
+    for (flag,api) in [("--dx12",Backends::DX12),("--vulkan",Backends::VULKAN),("--metal",Backends::METAL)]{
+        if args.iter().any(|s|s==flag){requested|=api;}
+    }
+    if requested.is_empty(){return Ok(available)}
+    if requested.bits().count_ones()>1{return Err("指定できる描画方式は１つだけです。".into())}
+    if !available.contains(requested){return Err("この OS では指定された描画方式を使用できません。".into())}
+    Ok(requested)
+}
+
 const HDR: TextureFormat = TextureFormat::Rgba16Float;
 const N: u32 = 512;
 
@@ -107,15 +124,20 @@ pub struct Frame {
 }
 
 fn shader_dir() -> PathBuf {
-    PathBuf::from("shaders")
+    crate::resources::path("shaders")
 }
 
-fn module(device: &Device, files: &[&str]) -> Result<ShaderModule> {
+fn shader_source(files: &[&str]) -> Result<String> {
     let mut code = String::new();
     for f in std::iter::once(&"common").chain(files) {
         code += &std::fs::read_to_string(shader_dir().join(format!("{f}.wgsl")))?;
         code.push('\n');
     }
+    Ok(code)
+}
+
+fn module(device: &Device, files: &[&str]) -> Result<ShaderModule> {
+    let code = shader_source(files)?;
     Ok(device.create_shader_module(ShaderModuleDescriptor {
         label: files.last().copied(),
         source: ShaderSource::Wgsl(code.into()),
@@ -289,7 +311,9 @@ impl Gpu {
     /// compiler DLLs from the game directory or the process search path.
     pub fn instance(backends:Backends)->Result<Instance>{
         let mut desc=InstanceDescriptor{backends,..Default::default()};
-        desc.backend_options.dx12.shader_compiler=Dx12Compiler::StaticDxc;
+        if backends.contains(Backends::DX12) {
+            desc.backend_options.dx12.shader_compiler=Dx12Compiler::StaticDxc;
+        }
         Ok(Instance::new(&desc))
     }
     pub fn new(instance: &Instance, surface: Option<&Surface<'_>>) -> Result<(Self, Adapter)> {
@@ -300,6 +324,9 @@ impl Gpu {
         }))?;
         let info = adapter.get_info();
         println!("{} {:?}", info.name, info.backend);
+        if !adapter.features().contains(Features::TEXTURE_COMPRESSION_BC){
+            return Err("BC7 圧縮テクスチャに対応した GPU が必要です。".into());
+        }
         let (device, queue) = pollster::block_on(adapter.request_device(&DeviceDescriptor {
             required_features: Features::TEXTURE_COMPRESSION_BC,
             required_limits: adapter.limits(),

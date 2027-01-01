@@ -162,9 +162,9 @@ impl Mesh{
     }
     pub fn load_vehicle(&mut self,name:&str)->Result<Model>{
         let body_id=if name=="wheels"{0}else{crate::car::FILES.iter().position(|&k|k==name).ok_or("unknown vehicle")? as u8};
-        let file=std::fs::read(format!("assets/{name}.car"))?;
+        let file=std::fs::read(crate::resources::path(format!("assets/{name}.car")))?;
         let buf=miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&file,64*1024*1024).map_err(|_|"bad car")?;
-        let lod_file=std::fs::read(format!("assets/{name}.lod"))?;
+        let lod_file=std::fs::read(crate::resources::path(format!("assets/{name}.lod")))?;
         let lod=miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&lod_file,16*1024*1024).map_err(|_|"bad LODs")?;
         let mut extra=0;
         let mut offset=0;

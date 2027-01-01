@@ -1,4 +1,4 @@
-//! Native Windows presentation, event routing and loading. No network waits on the UI thread.
+//! Native presentation, event routing and loading. No network waits on the UI thread.
 mod net_check;
 mod boot;
 use crate::{
@@ -12,7 +12,7 @@ use winit::{
 };
 
 fn icon()->Option<Icon>{
-    let mut reader=png::Decoder::new(std::io::BufReader::new(std::fs::File::open("assets/icon.png").ok()?)).read_info().ok()?;
+    let mut reader=png::Decoder::new(std::io::BufReader::new(std::fs::File::open(crate::resources::path("assets/icon.png")).ok()?)).read_info().ok()?;
     let mut buf=vec![0;reader.output_buffer_size()?];let info=reader.next_frame(&mut buf).ok()?;
     let pixels=match info.color_type{
         png::ColorType::Rgba=>buf,png::ColorType::Rgb=>buf.chunks_exact(3).flat_map(|c|[c[0],c[1],c[2],255]).collect(),
@@ -37,6 +37,8 @@ fn scale(gpu:&Gpu,adapter:&wgpu::Adapter,p:&Profile,w:u32,h:u32)->f32{
 type Key=(usize,bool);
 type Job=JoinHandle<std::result::Result<World,String>>;
 struct Display{
+    #[cfg(target_os="macos")]
+    fullscreen_request:bool,
     window:Arc<Window>,surface:wgpu::Surface<'static>,adapter:wgpu::Adapter,gpu:Gpu,frame:Frame,
     timing:[f32;8],quality:(usize,usize,bool,usize),installed:Key,job:Option<(Key,Job)>,minimized:bool,
 }
@@ -67,7 +69,10 @@ impl Display{
         status.store(3,Relaxed);
         gpu.install(world)?;
         println!("World ready in {:.2}s",start.elapsed().as_secs_f32());
-        Ok(Self{window,surface,adapter,gpu,frame,timing:[0.;8],quality:(p.quality,p.resolution,p.vsync,p.antialias),
+        Ok(Self{
+            #[cfg(target_os="macos")]
+            fullscreen_request:p.fullscreen,
+            window,surface,adapter,gpu,frame,timing:[0.;8],quality:(p.quality,p.resolution,p.vsync,p.antialias),
             installed:(track.id,track.reverse),job:None,minimized:false})
         
     }
@@ -86,7 +91,14 @@ impl Display{
     }
     fn ensure(&mut self,g:&mut Game)->Result<bool>{
         let s=self.window.inner_size();let p=&g.profile;
-        if self.window.fullscreen().is_some()!=p.fullscreen{
+        // macOS changes Spaces asynchronously. Submit each request only once.
+        #[cfg(target_os="macos")]
+        let fullscreen=self.fullscreen_request;
+        #[cfg(not(target_os="macos"))]
+        let fullscreen=self.window.fullscreen().is_some();
+        if fullscreen!=p.fullscreen{
+            #[cfg(target_os="macos")]
+            { self.fullscreen_request=p.fullscreen; }
             self.window.set_fullscreen(p.fullscreen.then_some(Fullscreen::Borderless(None)));
         }
         if self.quality!=(p.quality,p.resolution,p.vsync,p.antialias){self.resize(s.width,s.height,p)?;}
@@ -163,12 +175,7 @@ struct App{
 }
 pub fn run(args:&[String])->Result<()>{
     let benchmark=args.iter().any(|s|s=="--bench");
-    let backends=match (args.iter().any(|s|s=="--dx12"),args.iter().any(|s|s=="--vulkan")){
-        (true,true)=>return Err("指定できる描画方式は１つだけです。".into()),
-        (true,false)=>wgpu::Backends::DX12,
-        (false,true)=>wgpu::Backends::VULKAN,
-        _=>wgpu::Backends::VULKAN|wgpu::Backends::DX12
-    };
+    let backends=crate::gpu::backends(args)?;
     let duel_run=net_check::DuelRun::from_args(args)?;
     let smoke=duel_run.is_some()||benchmark||args.iter().any(|s|s=="--smoke");
     if smoke{std::fs::create_dir_all("shots")?;}
@@ -313,7 +320,18 @@ impl App{
         let Some(d)=&mut self.d else{return Ok(())};
         let g=&mut self.g;
         match event{
-            WindowEvent::Resized(sz)=>{d.resize(sz.width,sz.height,&g.profile)?;g.snap=true;}
+            WindowEvent::Resized(sz)=>{
+                #[cfg(target_os="macos")]
+                if !self.smoke&&d.fullscreen_request==g.profile.fullscreen{
+                    let actual=d.window.fullscreen().is_some();
+                    if actual!=d.fullscreen_request{
+                        d.fullscreen_request=actual;
+                        g.profile.fullscreen=actual;
+                        g.dirty=true;
+                    }
+                }
+                d.resize(sz.width,sz.height,&g.profile)?;g.snap=true;
+            }
             WindowEvent::CloseRequested=>g.quit=true,
             WindowEvent::Focused(v) if !self.smoke=>{
                 g.focused=v;if !v{self.controls.release();if g.screen==Screen::Run&&g.duel.link.is_none(){g.act(Nav::Back);}}
@@ -353,10 +371,15 @@ impl App{
                     }
                 }
             }
-            WindowEvent::MouseWheel{delta,..} if !self.smoke=>{
-                let dy=match delta{MouseScrollDelta::LineDelta(_,v)=>v,MouseScrollDelta::PixelDelta(v)=>v.y as f32*0.03};
-                if g.screen==Screen::Photo{g.photo.dist=(g.photo.dist-dy*0.42).clamp(0.5,45.);}
-                else{g.act(if dy>0.{Nav::Up}else{Nav::Down});}
+            WindowEvent::MouseWheel{delta,phase,..} if !self.smoke&&g.focused=>{
+                match delta{
+                    MouseScrollDelta::PixelDelta(v) if cfg!(target_os="macos")=>{
+                        self.controls.scroll_pixels(g,(v.y/d.window.scale_factor()) as f32,
+                            phase==winit::event::TouchPhase::Started);
+                    }
+                    MouseScrollDelta::LineDelta(_,dy)=>self.controls.scroll(g,dy),
+                    MouseScrollDelta::PixelDelta(v)=>self.controls.scroll(g,v.y as f32*0.03),
+                }
             }
             WindowEvent::RedrawRequested if !d.minimized&&Instant::now()>=self.next=>self.tick()?,
             _=>()
@@ -368,6 +391,12 @@ impl App{
     }
 }
 impl ApplicationHandler for App{
+    #[cfg(target_os="macos")]
+    fn exiting(&mut self,_:&ActiveEventLoop){
+        // Command-Q can terminate the application before run_app returns.
+        self.controls.release();
+        self.g.flush();
+    }
     fn resumed(&mut self,events:&ActiveEventLoop){
         if self.d.is_none()&&self.loading.is_none(){
             match boot::Loading::begin(events,self){

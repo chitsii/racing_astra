@@ -1,8 +1,11 @@
 # ASTRA / AIRBORNE をビルドする
 
-Windows 10 / 11 x64、Rust の MSVC ツールチェーンと、Visual Studio Build Tools の「C++ によるデスクトップ開発」（Windows SDK を含む）を使用します。開発環境では Rust 1.100.0 を使いました。
+開発環境では Rust 1.100.0 を使いました。OS ごとに次のツールが必要です。
 
-ゲームが読み込む素材はすべて `assets` にあります。最初のビルドでは Cargo が依存パッケージを、mach-dxcompiler-rs のビルドスクリプトが固定バージョンの DirectX Shader Compiler を取得します。インターネット接続が必要です。Windows 版はこのコンパイラを静的にリンクしています。
+- **Windows 10 / 11 x64** では Rust の MSVC ツールチェーンと、Visual Studio Build Tools の「C++ によるデスクトップ開発」（Windows SDK を含む）を使用します。
+- **macOS 12 以降** では Rust と Xcode Command Line Tools を使用します。ゲームの起動には Metal と BC7 圧縮テクスチャに対応した GPU が必要です。
+
+素材は `assets`、描画用の WGSL コードは `shaders` にあります。初回のビルドでは Cargo が依存パッケージを取得するため、インターネット接続が必要です。Windows 版では mach-dxcompiler-rs が固定バージョンの DirectX Shader Compiler を取得し、静的にリンクします。
 
 ## 起動
 
@@ -12,9 +15,9 @@ Windows 10 / 11 x64、Rust の MSVC ツールチェーンと、Visual Studio Bui
 cargo run --locked --release -- --window
 ~~~
 
-ふだんは描画方式を自動選択します。起動引数に `--vulkan` または `--dx12` を加えると片方に固定できます。
+Windows では描画方式を自動選択します。起動引数に `--vulkan` または `--dx12` を加えると片方に固定できます。Mac では Metal を使用します（`--metal` は省略可）。
 
-セーブ先は `%LOCALAPPDATA%\AstraGT\Airborne` です。2.0 と 2.1 系はこのフォルダーを共有しています。古い版へ戻す前にフォルダーをコピーしておくと、新しい形式のリプレイと設定を保護できます。
+Windows 版のセーブ先は従来どおり `%LOCALAPPDATA%\AstraGT\Airborne`、Mac 版は `~/Library/Application Support/AstraGT/Airborne` です。古い版へ戻す前にフォルダーをコピーしておくと、新しい形式のリプレイと設定を保護できます。
 
 ## 動作確認
 
@@ -36,9 +39,22 @@ cargo test --locked --release link::tests -- --ignored --nocapture --test-thread
 python tools/pair.py 1 2 auto
 ~~~
 
-`pair.py` は `target/release/astra.exe` を 2 プロセス起動し、別々の保存先と一時的な対戦パスワードを使って勝者やタイム、攻防の結果を照合します。引数は走行速度の倍率、レース数、接続方式（`auto`、`lan`、`relay`）の順です。外部サービスを使わない場合は `python tools/pair.py 1 2 lan` だけを実行します。
+`pair.py` は `target/release/astra.exe`（Mac では `target/release/astra`）を 2 プロセス起動し、別々の保存先と一時的な対戦パスワードを使って勝者やタイム、攻防の結果を照合します。引数は走行速度の倍率、レース数、接続方式（`auto`、`lan`、`relay`）の順です。外部サービスを使わない場合は `python tools/pair.py 1 2 lan` だけを実行します。
 
 末尾に `window` を付けると、非表示のウィンドウを 2 枚開いて描画と音声も実行します。この場合の倍率は 1、レース数は 1〜10 です。`ASTRA_EXE` 環境変数で配布版の実行ファイルを指定できます。ログは `shots` に出力されます。
+
+## Mac 用の ZIP を作る
+
+Mac 上で Python 3.11 以上を使います。Apple Silicon と Intel の両方に対応する場合は、次のコマンドで 2 種類の実行ファイルを作り、1 つのアプリにまとめます。
+
+~~~sh
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+python3 tools/package_macos.py --universal --smoke
+~~~
+
+`dist/ASTRA-macOS-Universal.zip` にアドホック署名した `ASTRA.app` と `遊び方.txt` が入ります。手元の Mac の CPU だけを対象にする場合は `--universal` を省略できます。素材、シェーダー、ライセンスはアプリ内の `Contents/Resources` に収めます。署名後はこのフォルダーを変更しないでください。
+
+`--smoke` は ZIP を一時ディレクトリに展開し、`codesign` で全アーキテクチャの署名を検査します。そのあと実機の CPU でゲームを起動し、一時的な保存先を使って Metal でのメニュー表示と走行を確認します。ログと画像は `target/mac-package` に残ります。
 
 ## Windows 用の ZIP を作る
 

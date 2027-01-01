@@ -3,7 +3,7 @@ use std::time::Instant;
 #[cfg(test)] mod film;
 pub fn run(args:&[String])->Result<()>{
     std::fs::create_dir_all("shots")?;
-    let (mut g,_)=Gpu::new(&wgpu::Instance::default(),None)?;
+    let (mut g,_)=Gpu::new(&Gpu::instance(crate::gpu::backends(&[])?)?,None)?;
     let mut current=None;
     for item in args {
         let (name,rest)=item.split_once(':').unwrap_or((item,""));
@@ -99,11 +99,8 @@ impl Gpu{
 }
 pub fn show(args:&[String])->Result<()>{
     std::fs::create_dir_all("shots")?;
-    let (args,backends)=match args.first().map(String::as_str){
-        Some("--dx12")=>(&args[1..],wgpu::Backends::DX12),
-        Some("--vulkan")=>(&args[1..],wgpu::Backends::VULKAN),
-        _=>(args,wgpu::Backends::VULKAN|wgpu::Backends::DX12),
-    };
+    let (options,args)=args.split_at(args.iter().take_while(|s|s.starts_with("--")).count());
+    let backends=crate::gpu::backends(options)?;
     let (mut gpu,_)=Gpu::new(&Gpu::instance(backends)?,None)?;
     let mut current=None;
     gpu.fx=Some(crate::gpu::Effects::new(&gpu)?);

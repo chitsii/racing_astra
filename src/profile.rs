@@ -11,8 +11,12 @@ pub use ghost::Ghost;
 pub use replay::{Replay,Library,Highlight,Exchange};
 
 pub fn folder()->PathBuf{
-    std::env::var_os("LOCALAPPDATA").or_else(||std::env::var_os("HOME")).map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir).join("AstraGT").join("Airborne")
+    #[cfg(target_os = "macos")]
+    let root = std::env::var_os("HOME").map(PathBuf::from)
+        .map(|home| home.join("Library/Application Support"));
+    #[cfg(not(target_os = "macos"))]
+    let root = std::env::var_os("LOCALAPPDATA").or_else(||std::env::var_os("HOME")).map(PathBuf::from);
+    root.unwrap_or_else(std::env::temp_dir).join("AstraGT").join("Airborne")
 }
 pub fn atomic_save(path:&Path,data:&[u8])->io::Result<()>{
     fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;

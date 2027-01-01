@@ -1,4 +1,4 @@
-"""Prepare the attributions used in an offline Windows distribution."""
+"""Prepare the attributions used in the Windows and Mac distributions."""
 import json
 from pathlib import Path
 import subprocess
@@ -9,23 +9,29 @@ DOCS = ROOT / 'docs'
 PLANTS = ['island_tree_01','island_tree_02','tree_small_02','jacaranda_tree','fir_tree_01',
           'pine_tree_01','grass_medium_01','shrub_01','shrub_03']
 
-def dependency_notices():
-    cmd = ['cargo','metadata','--format-version','1','--locked','--offline','--filter-platform','x86_64-pc-windows-msvc']
-    pkgs = json.loads(subprocess.check_output(cmd, cwd=ROOT))['packages']
+def dependency_notices(file=DOCS/'THIRD_PARTY.txt', targets=('x86_64-pc-windows-msvc',), platform='Windows'):
+    packages = {}
+    for target in targets:
+        cmd = ['cargo','metadata','--format-version','1','--locked','--offline','--filter-platform',target]
+        for p in json.loads(subprocess.check_output(cmd, cwd=ROOT))['packages']:
+            packages[p['id']] = p
+    pkgs = list(packages.values())
     pkgs.sort(key=lambda p:(p['name'].lower(), p['version']))
     def folder(p):
         return Path(p['manifest_path']).parent
     def file_text(f):
         return f.read_text('utf-8-sig').strip()
     def get(name):
+        archive=Path(__file__).parent/'licenses'/name
+        if archive.is_file(): return file_text(archive)
         return next(file_text(folder(p)/name) for p in pkgs if (folder(p)/name).is_file())
-    alternate = {'Apache-2.0':get('LICENSE-APACHE'), 'BSL-1.0':get('LICENSE-BOOST'), 'CC0-1.0':get('LICENSE-CC0')}
+    alternate = {'Apache-2.0':'LICENSE-APACHE','BSL-1.0':'LICENSE-BOOST','CC0-1.0':'LICENSE-CC0'}
     bodies = {}
     def ref(body):
         if not body: raise ValueError('Empty license text')
         return bodies.setdefault(body,f'L{len(bodies)+1:03d}')
     sections = ['ASTRA   |   Third-party software notices',
-        'Dependency inventory for the Windows target (including transitive and build dependencies).',
+        f'Dependency inventory for the {platform} target (including transitive and build dependencies).',
         'The identical texts referenced by the package entries appear once below.']
     for p in pkgs:
         if p['name']=='astra': continue
@@ -42,11 +48,14 @@ def dependency_notices():
         for f in files:
             sections.append(f"  {f.relative_to(where)} [{ref(file_text(f))}]")
         if not files:
-            name=next(k for k in alternate if k in p['license'])
-            sections.append(f'  {name} [{ref(alternate[name])}]')
+            name=next((k for k in alternate if k in p['license']),None)
+            if p['license']=='MIT' and (p['name'].startswith('objc') or p['name'] in ('block','block2','dispatch','malloc_buf')):
+                sections.append(f'  MIT [{ref(get("LICENSE-MIT-OBJC"))}]')
+                continue
+            if name is None: raise ValueError((p['name'],p['license']))
+            sections.append(f'  {name} [{ref(get(alternate[name]))}]')
     for body, key in bodies.items():
         sections.extend(['','-'*80,f'[{key}]','',body])
-    file=DOCS/'THIRD_PARTY.txt'
     file.write_text('\n'.join(sections)+'\n',encoding='utf8')
     print(file.name,len(pkgs)-1,'packages,',len(bodies),'texts')
 

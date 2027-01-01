@@ -1,5 +1,9 @@
 use crate::{game::{Game,Nav,Screen,CameraInput},car::Input};
 pub mod bindings;
+#[cfg(target_os="macos")]
+mod apple;
+mod pad;
+use pad::PadState;
 #[cfg(test)]mod tests;
 use bindings::Action;
 use std::collections::HashSet;
@@ -9,10 +13,11 @@ use winit::{event::{KeyEvent,ElementState},keyboard::{PhysicalKey,KeyCode as K}}
 pub struct Controls{
     held:HashSet<K>,drive_keys:HashSet<K>,
     pad:Pad,
+    menu_scroll:Option<(Screen,f32)>,
     pub pointer:(f32,f32),pub dragging:bool,
 }
 impl Controls{
-    pub fn release(&mut self){self.held.clear();self.drive_keys.clear();self.dragging=false;self.pad.motors(0.,0.);}
+    pub fn release(&mut self){self.held.clear();self.drive_keys.clear();self.dragging=false;self.menu_scroll=None;self.pad.motors(0.,0.);}
     fn transition(&self,g:&mut Game,k:K){
         if !g.focused||g.screen!=Screen::Run&&g.attempt().is_none(){return;}
         let map=g.profile.input;
@@ -60,10 +65,11 @@ impl Controls{
             if !repeat&&let Some(a)=g.profile.input.action(k){a.dispatch(g);}
             return
         }
-        let ctrl=self.held.contains(&K::ControlLeft)||self.held.contains(&K::ControlRight);
-        if ctrl&&k==K::KeyC{g.copy_code();return}
+        let shortcut=self.held.contains(&K::ControlLeft)||self.held.contains(&K::ControlRight)
+            ||cfg!(target_os="macos")&&(self.held.contains(&K::SuperLeft)||self.held.contains(&K::SuperRight));
+        if shortcut&&k==K::KeyC{if !repeat{g.copy_code();}return}
         if g.entering(){
-            if ctrl&&k==K::KeyV{if !repeat{g.paste_code();}return;}
+            if shortcut&&k==K::KeyV{if !repeat{g.paste_code();}return;}
             if k==K::Backspace{g.erase_code();return;}
             if k==K::Tab&&g.screen==Screen::Keypad{g.act(Nav::Next);return}
             if let Some(s)=text&&s.chars().any(|c|c.is_ascii_alphanumeric()){
@@ -85,6 +91,26 @@ impl Controls{
         if repeat&&!matches!(nav,Nav::Left|Nav::Right|Nav::Up|Nav::Down)&&
             !(g.screen==Screen::Photo&&matches!(nav,Nav::Prev|Nav::Next)){return}
         g.act(nav);
+    }
+    pub fn scroll(&mut self,g:&mut Game,dy:f32){
+        if dy==0.{return}
+        if g.screen==Screen::Photo {g.photo.dist=(g.photo.dist-dy*0.42).clamp(0.5,45.);}
+        else {g.act(if dy>0.{Nav::Up}else{Nav::Down});}
+    }
+    pub fn scroll_pixels(&mut self,g:&mut Game,points:f32,started:bool){
+        // Trackpads send a stream of small deltas, often including an inertial tail.
+        if g.screen==Screen::Photo{
+            self.menu_scroll=None;
+            self.scroll(g,points*0.03);
+            return
+        }
+        let previous=match self.menu_scroll{
+            Some((screen,sum)) if !started&&screen==g.screen&&sum*points>=0.=>sum,
+            _=>0.,
+        };
+        let sum=previous+points;
+        self.menu_scroll=Some((g.screen,sum%32.));
+        if sum.abs()>=32.{self.scroll(g,sum);}
     }
     pub fn drag(&mut self,g:&mut Game,x:f32,y:f32){
         g.pad=false;
@@ -124,28 +150,33 @@ impl Controls{
 }
 #[derive(Default)]
 struct Pad{
-    slot:Option<u32>,search:f32,last:u16,direction:Option<Nav>,repeat:f32,motor:[u16;2],refresh:f32,
+    #[cfg(windows)]
+    slot:Option<u32>,
+    #[cfg(windows)]
+    motor:[u16;2],
+    #[cfg(target_os="macos")]
+    apple:apple::Controller,
+    search:f32,last:u16,direction:Option<Nav>,repeat:f32,refresh:f32,
 }
 impl Drop for Pad{fn drop(&mut self){self.motors(0.,0.);}}
 #[cfg(windows)]
-use windows_sys::Win32::UI::Input::XboxController::*;
+use windows_sys::Win32::UI::Input::XboxController::{XInputGetState,XInputSetState,XINPUT_STATE,XINPUT_VIBRATION};
 #[cfg(windows)]
 impl Pad{
-    fn read(&mut self,g:&mut Game,dt:f32)->Option<XINPUT_GAMEPAD>{
+    fn read(&mut self,g:&mut Game,dt:f32)->Option<PadState>{
         let mut state=XINPUT_STATE::default();
         // XInput queries for an empty slot can be slow on some USB drivers.
         if let Some(slot)=self.slot{
-            if unsafe{XInputGetState(slot,&mut state)}==0{return Some(state.Gamepad)}
-            self.slot=None;self.last=0;self.motor=[0;2];
-            if g.pad&&g.screen==Screen::Run&&g.event.mode!=crate::race::Mode::Duel{g.act(Nav::Back);}
-            g.pad=false;g.notify("コントローラーの接続が切れました");
+            if unsafe{XInputGetState(slot,&mut state)}==0{return Some(state.Gamepad.into())}
+            self.slot=None;self.motor=[0;2];
+            self.disconnected(g);
         }
         self.search-=dt;
         if self.search<=0.{
             self.search=1.5;
             for id in 0..4{
                 if unsafe{XInputGetState(id,&mut state)}==0{
-                    self.slot=Some(id);return Some(state.Gamepad)
+                    self.slot=Some(id);return Some(state.Gamepad.into())
                 }
             }
         }
@@ -159,26 +190,38 @@ impl Pad{
         unsafe{XInputSetState(slot,&v);}
         self.motor=value;
     }
+}
+#[cfg(not(any(windows,target_os="macos")))]
+impl Pad {
+    fn read(&mut self,_:&mut Game,_:f32)->Option<PadState>{None}
+    fn motors(&mut self,_:f32,_:f32){}
+}
+impl Pad {
+    fn disconnected(&mut self,g:&mut Game){
+        self.last=0;self.direction=None;self.repeat=0.;self.refresh=0.;
+        if g.pad&&g.screen==Screen::Run&&g.event.mode!=crate::race::Mode::Duel{g.act(Nav::Back);}
+        g.pad=false;g.notify("コントローラーの接続が切れました");
+    }
     fn poll(&mut self,g:&mut Game,dt:f32)->(Input,CameraInput){
         let Some(x)=self.read(g,dt) else{g.bindings.live=[0.;3];return Default::default()};
         self.apply(g,x,dt)
     }
-    fn apply(&mut self,g:&mut Game,x:XINPUT_GAMEPAD,dt:f32)->(Input,CameraInput){
+    fn apply(&mut self,g:&mut Game,x:PadState,dt:f32)->(Input,CameraInput){
         let layout=g.profile.input;
-        let buttons=x.wButtons;
+        let buttons=x.buttons;
         let press=|bit:u16|buttons&bit!=0;
         let last=self.last;
         let edge=|bit|last&bit==0&&press(bit);
         self.last=buttons;
         let axis=|v:i16|{let x=v as f32/32768.;x.signum()*((x.abs()-0.166)/0.834).max(0.)};
-        let (lx,ly,rx,ry)=(axis(x.sThumbLX),axis(x.sThumbLY),axis(x.sThumbRX),axis(x.sThumbRY));
-        let turn=layout.axis(x.sThumbLX);
-        let (mut gas,mut stop)=(layout.pedal(x.bRightTrigger),layout.pedal(x.bLeftTrigger));
+        let (lx,ly,rx,ry)=(axis(x.lx),axis(x.ly),axis(x.rx),axis(x.ry));
+        let turn=layout.axis(x.lx);
+        let (mut gas,mut stop)=(layout.pedal(x.right_trigger),layout.pedal(x.left_trigger));
         if layout.reverse{std::mem::swap(&mut gas,&mut stop);}
         if last!=buttons||lx.abs().max(ly.abs()).max(rx.abs()).max(ry.abs())>0.34||gas.max(stop)>0.13{g.pad=true;}
         g.bindings.live=[turn,gas,stop];
         if let Some(i)=g.bindings.waiting{
-            if edge(XINPUT_GAMEPAD_START){g.act(Nav::Back);}
+            if edge(pad::START){g.act(Nav::Back);}
             else if g.bindings.page==1&&let Some(id)=bindings::DIGITAL.iter().position(|b|edge(b.0)){
                 g.profile.input.button(i,id);g.finish_capture();
             }
@@ -188,29 +231,29 @@ impl Pad{
         let game=g.screen==Screen::Run||practice;
         let photo=g.screen==Screen::Photo;
         let replay=g.screen==Screen::Replay;
-        if edge(XINPUT_GAMEPAD_START){g.act(if replay||game||matches!(g.screen,Screen::Pause|Screen::Leave){Nav::Pause}else{Nav::Accept});}
+        if edge(pad::START){g.act(if replay||game||matches!(g.screen,Screen::Pause|Screen::Leave){Nav::Pause}else{Nav::Accept});}
         else if practice{/* Driving inputs are sampled below. START leaves the exercise. */}
         else if game{
             for a in bindings::BUTTONS{
                 if edge(layout.bit(a)){a.dispatch(g);if g.screen!=Screen::Run{break}}
             }
         }
-        else if edge(XINPUT_GAMEPAD_B)&&!game{g.act(Nav::Back);}
-        else if edge(XINPUT_GAMEPAD_A)&&!game{if !g.begin_retry(){g.act(Nav::Accept);}}
-        else if edge(XINPUT_GAMEPAD_Y){g.act(if photo||game||replay||g.on_stand(){Nav::Camera}else{Nav::Help});}
-        else if edge(XINPUT_GAMEPAD_X){
+        else if edge(pad::B)&&!game{g.act(Nav::Back);}
+        else if edge(pad::A)&&!game{if !g.begin_retry(){g.act(Nav::Accept);}}
+        else if edge(pad::Y){g.act(if photo||game||replay||g.on_stand(){Nav::Camera}else{Nav::Help});}
+        else if edge(pad::X){
             if game{g.reset=true;}
             else if replay{g.act(Nav::Photo);}
             else if g.screen==Screen::Keypad{g.erase_code();}
             else if g.entering(){g.paste_code();}
         }
-        else if (replay||g.screen==Screen::Results)&&edge(XINPUT_GAMEPAD_RIGHT_THUMB){g.act(Nav::Moment(true));}
-        else if replay&&edge(XINPUT_GAMEPAD_LEFT_THUMB){g.act(Nav::Moment(false));}
-        else if edge(XINPUT_GAMEPAD_LEFT_SHOULDER){g.act(Nav::Prev);}
-        else if edge(XINPUT_GAMEPAD_RIGHT_SHOULDER){g.act(Nav::Next);}
-        else if edge(XINPUT_GAMEPAD_BACK){g.act(Nav::Toggle);}
-        let up=press(XINPUT_GAMEPAD_DPAD_UP);let down=press(XINPUT_GAMEPAD_DPAD_DOWN);
-        let left=press(XINPUT_GAMEPAD_DPAD_LEFT);let right=press(XINPUT_GAMEPAD_DPAD_RIGHT);
+        else if (replay||g.screen==Screen::Results)&&edge(pad::RIGHT_THUMB){g.act(Nav::Moment(true));}
+        else if replay&&edge(pad::LEFT_THUMB){g.act(Nav::Moment(false));}
+        else if edge(pad::LEFT_SHOULDER){g.act(Nav::Prev);}
+        else if edge(pad::RIGHT_SHOULDER){g.act(Nav::Next);}
+        else if edge(pad::BACK){g.act(Nav::Toggle);}
+        let up=press(pad::DPAD_UP);let down=press(pad::DPAD_DOWN);
+        let left=press(pad::DPAD_LEFT);let right=press(pad::DPAD_RIGHT);
         if !game&&!photo{
             let dir=if up||ly>0.59{Some(Nav::Up)}else if down||ly< -0.59{Some(Nav::Down)}
                 else if left||lx< -0.59{Some(Nav::Left)}else if right||lx>0.59{Some(Nav::Right)}else{None};

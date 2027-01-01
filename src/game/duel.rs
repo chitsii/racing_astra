@@ -43,13 +43,22 @@ impl Game{
     pub fn copy_code(&mut self){
         if !(self.entering()||self.screen==Screen::Wait)||self.duel.code.is_empty(){return}
         #[cfg(windows)]
-        if clipboard_win::set_clipboard_string(&self.duel.code).is_ok(){self.notify("対戦パスワードをコピーしました");return}
-        self.notify("コピーできませんでした");
+        let copied=clipboard_win::set_clipboard_string(&self.duel.code).is_ok();
+        #[cfg(target_os="macos")]
+        let copied=crate::mac::copy_code(&self.duel.code);
+        #[cfg(not(any(windows,target_os="macos")))]
+        let copied=false;
+        self.notify(if copied{"対戦パスワードをコピーしました"}else{"コピーできませんでした"});
     }
     pub fn paste_code(&mut self){
         if !self.entering(){return}
         #[cfg(windows)]
-        if let Ok(s)=clipboard_win::get_clipboard_string(){
+        let text=clipboard_win::get_clipboard_string().ok();
+        #[cfg(target_os="macos")]
+        let text=crate::mac::paste_code();
+        #[cfg(not(any(windows,target_os="macos")))]
+        let text:Option<String>=None;
+        if let Some(s)=text{
             self.duel.fresh=true;self.type_code(&s);return
         }
         self.notify("貼り付けできませんでした");

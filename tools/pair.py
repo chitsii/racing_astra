@@ -15,12 +15,17 @@ ROLES = ("host", "guest")
 
 
 def race(runs, scratch, args):
-    source = Path(os.environ.get("ASTRA_EXE", ROOT / "target/release/astra.exe")).resolve()
-    exe = scratch / "duel-check.exe"
-    shutil.copyfile(source, exe)
+    name = "astra.exe" if os.name == "nt" else "astra"
+    source = Path(os.environ.get("ASTRA_EXE", ROOT / "target/release" / name)).resolve()
+    exe = scratch / name
+    shutil.copy2(source, exe)
     if args.window:
         # Freeze shaders and executable together, even during a new build.
-        data = source.parent if (source.parent / "assets").is_dir() else ROOT
+        data = source.parent
+        if data.parts[-2:] == ("Contents", "MacOS"):
+            data = data.parent / "Resources"
+        elif not (data / "assets").is_dir():
+            data = ROOT
         for folder in ("assets", "shaders"):
             shutil.copytree(data / folder, scratch / folder)
         (scratch / "shots").mkdir()
@@ -32,7 +37,7 @@ def race(runs, scratch, args):
                 cmd = [exe, "verify-window", role, str(args.rounds), args.network]
                 gpu = env.get(f"ASTRA_{role.upper()}_GPU")
                 if gpu:
-                    if gpu not in ("vulkan", "dx12"):
+                    if gpu not in ("vulkan", "dx12", "metal"):
                         raise ValueError("unsupported GPU backend")
                     cmd.append("--" + gpu)
             else:
@@ -40,7 +45,7 @@ def race(runs, scratch, args):
             user = scratch / "profile" / role
             user.mkdir(parents=True)
             with (runs / (role + ".log")).open("w", encoding="utf-8") as log:
-                clients.append(subprocess.Popen(cmd, cwd=ROOT, env=dict(env, LOCALAPPDATA=str(user)),
+                clients.append(subprocess.Popen(cmd, cwd=ROOT, env=dict(env, LOCALAPPDATA=str(user), HOME=str(user)),
                                                 stdout=log, stderr=subprocess.STDOUT))
         codes = [p.wait() for p in clients]
     finally:

@@ -36,16 +36,20 @@ def check_runtime(path):
         assert pe.FILE_HEADER.Machine==0x8664 and pe.OPTIONAL_HEADER.Subsystem==2
         assert not [s for s in deps if s.startswith(('vcruntime','msvcp','ucrtbase','api-ms-win-crt-'))]
 
-def inputs():
-    yield EXE, Path('ASTRA.exe')
+def runtime_files():
     for folder,allowed in {'assets':{'.bin','.png','.ico','.ttf','.car','.lod','.ogg','.txt'}, 'shaders':{'.wgsl'}}.items():
         for file in sorted((ROOT/folder).iterdir()):
             if file.name=='DXC-NOTICES.txt':  # Older local installations used a separate NuGet distribution.
                 continue
             if file.suffix.lower() in allowed and file.is_file():
                 yield file, file.relative_to(ROOT)
-    for name in ('遊び方.txt','LICENSE','CREDITS.md','docs/THIRD_PARTY.txt','docs/ENVIRONMENT.md',
-                 'docs/ASSETS.md','docs/DXC-LICENSES.txt'):
+    for name in ('LICENSE','CREDITS.md','docs/ENVIRONMENT.md','docs/ASSETS.md','docs/DXC-LICENSES.txt'):
+        yield ROOT/name,Path(name)
+
+def inputs():
+    yield EXE, Path('ASTRA.exe')
+    yield from runtime_files()
+    for name in ('遊び方.txt','docs/THIRD_PARTY.txt'):
         yield ROOT/name,Path(name)
 
 def verify(archive:Path):

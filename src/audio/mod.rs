@@ -46,7 +46,7 @@ pub struct Bank{
 impl Bank{
     pub fn new(live:bool)->Result<Self>{
         let music=music::Radio::new(live)?;
-        let mut file=BufReader::new(File::open("assets/engine.bin")?);
+        let mut file=BufReader::new(File::open(crate::resources::path("assets/engine.bin"))?);
         let mut b=[0;4];file.read_exact(&mut b)?;
         if b!=*b"FX05"{return Err("incorrect sound bank".into())}
         let mut clips=std::array::from_fn(|_|Vec::new());

@@ -2,6 +2,23 @@
 
 Windows x64、GeForce RTX 5090 で検証しました。走法の比較はデジタル入力による自動走行です。人間同士での勝率や難易度は未測定です。[2.0 の記録](verification-2.0.md)も残しています。
 
+## 公開版 2.2.0
+
+### macOS Universal
+
+- [Mac 版 ZIP](https://github.com/chitsii/racing_astra/releases/download/v2.2.0/ASTRA-macOS-Universal.zip) は 239,420,729 バイト、展開後は 90 ファイル、357,891,943 バイトです。両 OS の ZIP の SHA-256 は [SHA256SUMS.txt](https://github.com/chitsii/racing_astra/releases/download/v2.2.0/SHA256SUMS.txt) にあります。
+- Windows 上で Apple Silicon と Intel 向けの本体とテスト用バイナリをクロスコンパイルしました。配布するアプリは macOS 12.0 を最小バージョンとし、両 CPU の実行コードを 1 本にまとめています。ZIP を開き直し、実行権限、各 CPU のアドホック署名、Info.plist、86 ファイルのリソース署名を照合しました。
+- 16 組の WGSL シェーダーを Naga で Metal Shading Language に変換し、全エントリーポイントの変換成功を確認しました。両 OS で使う素材とシェーダー 79 ファイルは元データと一致しました。
+- 読み込み経路のテストでは、展開したアプリのコピーに同じコードの Windows 実行ファイルを置き、日本語と空白を含む名前に変更して別の作業ディレクトリから起動しました。走行と画像出力ができ、アプリ内に書き込みがないこと、車両データを取り除くと起動時に明示的なエラーになることを確認しました。
+
+Mac 実機での起動、Metal ドライバーでの描画、音声、ゲームパッド、異なる OS 間の対戦は未検証です。[Mac でのビルドと起動テスト](DEVELOPMENT.md#mac-用の-zip-を作る)では配布形式の ZIP から実機の描画を確認できます。
+
+### Windows x64
+
+- [Windows 版 ZIP](https://github.com/chitsii/racing_astra/releases/download/v2.2.0/ASTRA-Windows-x64.zip) は 240,517,674 バイト、展開後は 88 ファイル、364,756,507 バイトです。ZIP を展開して Vulkan でメニューとレースを実行し、Vulkan と DirectX 12 の描画比較 65 場面がすべて合格しました。
+- `cargo test --locked --release` は 118 件合格、失敗 0 件、既定で除外されるテスト 31 件です。`tools/check_play.py` では 1,440 戦、チャレンジ 75 件、タイムアタック 90 条件、上級走行 360 周を検証しました。`tools/check_lines.py` でブレイクラインのグリッドを入れ替えた 420 戦も実行しました。
+- 配布版を同じ PC 上で 2 プロセス起動し、LAN 限定の対戦を 4 倍速で実施しました。全 10 戦で両者の勝敗、タイム、攻防の記録が一致しました。
+
 ## 公開版 2.1.1
 
 - [Windows x64 版](https://github.com/chitsii/racing_astra/releases/download/v2.1.1/ASTRA-Windows-x64.zip)は 240,504,670 バイト、展開後は 88 ファイル、364,737,313 バイトです。SHA-256 は `eebea94767062aef8d65600c31e325015d3029c6b7d4dfa4dbe7cd22094505d3` です。

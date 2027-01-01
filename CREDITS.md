@@ -58,5 +58,6 @@ TATSUMI Roku RS、HALCYON Lynx R、FORGE Kestrel RX、ORBITAL Nova LM、MONARCH 
 
 Rust、wgpu、winit、iroh、cpal、lewton ほかを使用しています。
 [依存パッケージの著作権表示とライセンス本文](docs/THIRD_PARTY.txt)を同梱しています。
-DirectX 12 向けに [Mach 版 DirectX Shader Compiler](https://github.com/DouglasDwyer/mach-dxcompiler) を静的リンクしています。[関連する著作権表示とライセンス](docs/DXC-LICENSES.txt)を同梱しています。
+Windows 版では DirectX 12 向けに [Mach 版 DirectX Shader Compiler](https://github.com/DouglasDwyer/mach-dxcompiler) を静的リンクしています。[関連する著作権表示とライセンス](docs/DXC-LICENSES.txt)を同梱しています。
+Mac 版では Metal、AppKit、Core Audio、Game Controller、Core Haptics を使用しています。
 開発用のメッシュ最適化には [meshoptimizer](https://github.com/zeux/meshoptimizer) を使用しました。

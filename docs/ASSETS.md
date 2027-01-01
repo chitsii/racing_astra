@@ -16,6 +16,6 @@ ASTRA / AIRBORNE のソースコード、シェーダー、開発ツール、説
 
 ## ライブラリとコンパイラ
 
-依存ソフトウェアは各権利者のライセンスに従います。Windows 版には [Rust パッケージの著作権表示とライセンス](THIRD_PARTY.txt) と [DirectX Shader Compiler 関連のライセンス](DXC-LICENSES.txt) を含めています。
+依存ソフトウェアは各権利者のライセンスに従います。Windows 版には [Rust パッケージの著作権表示とライセンス](THIRD_PARTY.txt) と [DirectX Shader Compiler 関連のライセンス](DXC-LICENSES.txt) を含めています。Mac 版には対象 CPU ごとの依存パッケージをまとめた一覧を `ASTRA.app/Contents/Resources/docs/THIRD_PARTY.txt` に収録しています。
 
 ゲーム一式を再配布する場合は `LICENSE`、`CREDITS.md`、`docs` 内の表示、`assets` 内の書体ライセンスを一緒に渡すと、これらの出典と表示を引き継げます。

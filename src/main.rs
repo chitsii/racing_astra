@@ -7,7 +7,10 @@ mod controls;
 mod game;
 mod gpu;
 mod link;
+#[cfg(target_os = "macos")]
+mod mac;
 mod mesh;
+mod resources;
 mod params;
 mod probe;
 mod profile;
@@ -23,6 +26,8 @@ fn report(problem:&str){
     let message=format!("ASTRA を起動・実行できませんでした。\nゲームのフォルダーとグラフィックスドライバーをご確認ください。\n\n{problem}");
     let _=profile::atomic_save(&profile::folder().join("last-error.txt"),message.as_bytes());
     eprintln!("{message}");
+    #[cfg(target_os = "macos")]
+    if std::env::args_os().len()==1 { mac::show_error(&message); }
     #[cfg(windows)]
     if std::env::args_os().len()==1{
         use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW,MB_ICONERROR};
@@ -31,20 +36,13 @@ fn report(problem:&str){
     }
 }
 fn launch()->gpu::Result<()>{
-    let exe=std::env::current_exe()?;
-    let base=exe.parent().ok_or("executable path")?;
-    if base.join("assets").is_dir()||base.join("shaders").is_dir(){std::env::set_current_dir(base)?;}
-    else if base.ends_with("target/release")||base.ends_with("target/debug"){
-        std::env::set_current_dir(base.join("../.."))?;
-    }
-    if !std::path::Path::new("assets/vela.car").is_file()||!std::path::Path::new("shaders/common.wgsl").is_file(){
-        return Err("assets と shaders を ASTRA.exe と同じフォルダーに置いてください。".into());
-    }
+    resources::initialize()?;
     let args:Vec<String>=std::env::args().skip(1).collect();
     match args.first().map(String::as_str){
         Some("render")=>probe::run(&args[1..]),
         Some("show")=>probe::show(&args[1..]),
         Some("mix")=>probe::mix(),
+        Some("music-index") if resources::bundled()=>Err("Run music-index from the source tree.".into()),
         Some("music-index")=>audio::build_index(),
         Some("verify-peer")=>probe::peer(&args[1..]),
         _=>window::run(&args),

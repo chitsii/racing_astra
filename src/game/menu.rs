@@ -36,6 +36,8 @@ impl Game{
     pub const RATES:[f32;5]=[0.25,0.5,1.,1.5,2.];
     pub fn rows(&self)->Vec<Row>{
         use Cmd::*;
+        const COPY:&str=if cfg!(target_os="macos"){"CMD + C"}else{"CTRL + C"};
+        const PASTE:&str=if cfg!(target_os="macos"){"CMD + V"}else{"CTRL + V"};
         let p=&self.profile;
         let setup=self.preview();
         let car=setup.players[0];let spec=SPECS[car.model];
@@ -101,10 +103,10 @@ impl Game{
                 opt(Network,"接続方式",p.network.label())],
             Screen::Code=>{
                 let mut rows=vec![if self.duel.sync.me==0{item(Begin,"対戦相手を待つ","CREATE")}else{item(Begin,"接続する","JOIN")}];
-                if self.duel.sync.me==0{rows.push(item(Copy,"パスワードをコピー","CTRL + C"));rows.push(item(Random,"自動生成","NEW CODE"));}
-                rows.extend([item(Open(Screen::Keypad),"画面キーボード","KEYPAD"),item(Paste,"貼り付け","CTRL + V"),back]);rows
+                if self.duel.sync.me==0{rows.push(item(Copy,"パスワードをコピー",COPY));rows.push(item(Random,"自動生成","NEW CODE"));}
+                rows.extend([item(Open(Screen::Keypad),"画面キーボード","KEYPAD"),item(Paste,"貼り付け",PASTE),back]);rows
             }
-            Screen::Wait=>if self.duel.sync.me==0{vec![item(Copy,"パスワードをコピー","CTRL + C"),cancel]}else{vec![cancel]},
+            Screen::Wait=>if self.duel.sync.me==0{vec![item(Copy,"パスワードをコピー",COPY),cancel]}else{vec![cancel]},
             Screen::Driving=>vec![
                 opt(Camera,"視点",CAMERAS[p.camera]),opt(Steer,"ステアリング補助",STEER[a.steer as usize]),opt(Brake,"ブレーキ補助",toggle(a.brake)),
                 opt(Gears,"シフト",if a.manual{"マニュアル"}else{"オート"}),opt(Line,"走行ライン",toggle(p.line)),

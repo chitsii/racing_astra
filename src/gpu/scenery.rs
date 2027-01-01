@@ -44,7 +44,7 @@ fn bc_array(d:&Device,q:&Queue)->Result<TextureView>{
     let mut bytes=Vec::with_capacity(LAYERS*1398096);
     for path in ["assets/land.bin","assets/grove.bin","assets/graphics.bin","assets/region.bin","assets/decals.bin","assets/skyline.bin","assets/rally.bin","assets/events.bin","assets/basalt.bin","assets/junctions.bin","assets/river.bin","assets/harbor.bin","assets/transit.bin"]{
         use std::io::Read;
-        std::fs::File::open(path)?.read_to_end(&mut bytes)?;
+        std::fs::File::open(crate::resources::path(path))?.read_to_end(&mut bytes)?;
     }
     let extent=Extent3d{width:1024,height:1024,depth_or_array_layers:LAYERS as u32};
     if bytes.len()!=LAYERS*1398096{return Err(format!("Texture pack is incomplete ({} bytes)",bytes.len()).into())}

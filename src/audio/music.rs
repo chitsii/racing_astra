@@ -63,7 +63,7 @@ impl Queue{
 type Reader=OggStreamReader<BufReader<File>>;
 
 pub(super) fn open(key:&str)->Result<Reader>{
-    let r=Reader::new(BufReader::new(File::open(format!("assets/{key}.ogg"))?))?;
+    let r=Reader::new(BufReader::new(File::open(crate::resources::path(format!("assets/{key}.ogg")))?))?;
     if r.ident_hdr.audio_sample_rate!=48000||r.ident_hdr.audio_channels!=2{return Err("expected stereo 48 kHz audio".into())}
     Ok(r)
 }
@@ -164,7 +164,7 @@ pub(super) struct Radio{
 }
 impl Radio{
     pub(super) fn new(live:bool)->Result<Self>{
-        let data=std::fs::read("assets/radio.bin")?;
+        let data=std::fs::read(crate::resources::path("assets/radio.bin"))?;
         const STRIDE:usize=NAME+4+80;
         if data.len()!=TAG.len()+STRIDE*TRACKS||!data.starts_with(TAG){return Err("invalid radio index".into())}
         let row=|i:usize|{

@@ -28,7 +28,7 @@ pub fn a(c:u32,v:f32)->u32{c&0xffffff|(((1.-v.clamp(0.,1.))*255.).round()as u32)
 impl Canvas{
     pub fn new(d:&Device,out:TextureFormat)->Result<Self>{
         let fonts=["Barlow-Bold","Barlow-Medium","BarlowCondensed-BoldItalic","UIJP"].into_iter()
-            .map(|name|->Result<Font>{Ok(Font::from_bytes(std::fs::read(format!("assets/{name}.ttf"))?,FontSettings{scale:72.,..Default::default()})?)})
+            .map(|name|->Result<Font>{Ok(Font::from_bytes(std::fs::read(crate::resources::path(format!("assets/{name}.ttf")))?,FontSettings{scale:72.,..Default::default()})?)})
             .collect::<Result<_>>()?;
         let module=d.create_shader_module(ShaderModuleDescriptor{
             label:Some("HUD"),source:ShaderSource::Wgsl(include_str!("../../shaders/overlay.wgsl").into())});

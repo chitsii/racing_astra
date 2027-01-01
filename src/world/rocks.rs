@@ -7,7 +7,7 @@ use std::io::Read;
 
 struct Scan{vertices:Vec<[f32;7]>,indices:Vec<u32>}
 fn load()->Result<Vec<Scan>>{
-    let storage=std::fs::read("assets/rocks.bin")?;
+    let storage=std::fs::read(crate::resources::path("assets/rocks.bin"))?;
     let mut buf=&storage[..];let mut scans=Vec::new();
     for _ in 0..6{
         let mut size=[0u32;2];

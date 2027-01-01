@@ -1,13 +1,20 @@
 # ASTRA / AIRBORNE
 
-Windows 10 / 11（x64）向けの 3D アクションレースで、最大 8 台のひとりプレイと、友人との 1 対 1 対戦に対応しています。
+Windows と Mac で遊べる 3D アクションレースです。最大 8 台のひとりプレイと、友人との 1 対 1 対戦に対応しています。
 
-[**Windows 版をダウンロード**](https://github.com/chitsii/racing_astra/releases/latest/download/ASTRA-Windows-x64.zip)　·　[プレイ動画をダウンロード（40 秒・音声あり）](https://github.com/chitsii/racing_astra/releases/download/v2.1.1/ASTRA-Breakline-720p60.mp4)　·　[遊び方](遊び方.txt)　·　[リリース一覧](https://github.com/chitsii/racing_astra/releases)
+[**Windows 版**](https://github.com/chitsii/racing_astra/releases/latest/download/ASTRA-Windows-x64.zip)　·　[**Mac 版（Apple Silicon・Intel 共通）**](https://github.com/chitsii/racing_astra/releases/latest/download/ASTRA-macOS-Universal.zip)　·　[プレイ動画（40 秒・音声あり）](https://github.com/chitsii/racing_astra/releases/download/v2.1.1/ASTRA-Breakline-720p60.mp4)　·　[遊び方](遊び方.txt)　·　[リリース一覧](https://github.com/chitsii/racing_astra/releases)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/airborne.jpg">
   <img src="docs/media/breakline.webp" width="100%" alt="スカイブレイク空中回廊で隣の車と競り合い、オレンジの壁を跳び越えて空中のリングを抜けるプレイ映像">
 </picture>
+
+## はじめかた
+
+- **Windows 10 / 11（x64）** では、ZIP を「すべて展開」して `ASTRA` フォルダーの `ASTRA.exe` を開きます。
+- **macOS 12 以降** では、ZIP を展開し、`ASTRA.app` を「アプリケーション」に移して開きます。Metal と BC7 圧縮テクスチャに対応した GPU が必要です。Mac 版はアドホック署名済みで、Apple の公証は受けていません。開発元の警告が出た場合は、配布元を確認したうえで [Apple の案内](https://support.apple.com/ja-jp/102445)をご覧ください。
+
+初めて遊ぶときは「バトル練習」で、W で加速、A / D で旋回、Space でジャンプを試せます。[動作確認の記録](docs/verification.md)に各 OS での検証範囲をまとめています。
 
 ## ゲームデザイン
 
@@ -36,7 +43,7 @@ Windows 10 / 11（x64）向けの 3D アクションレースで、最大 8 台�
 <details>
 <summary>公開版 2.1.1 の制約と依存ライブラリの確認結果（2026 年 12 月 27 日）</summary>
 
-- [iroh 1.7.0](Cargo.lock#L1818-L1819) を使用しています。中継プロトコルは[既定の設定](https://docs.rs/iroh/1.7.0/iroh/endpoint/struct.Builder.html#method.min_relay_protocol_version)でバージョン 1 と 2 も許可しています。これらの旧版では、悪意のある中継サーバーによって通信が途切れるおそれがあります。[iroh 開発元の勧告](https://github.com/n0-computer/iroh/security/advisories/GHSA-6c8f-xpqm-ff3v)では、中継サーバーの更新後にプロトコルのバージョン 3 以上を必須にするよう推奨しています。
+- [iroh 1.7.0](https://github.com/chitsii/racing_astra/blob/v2.1.1/Cargo.lock#L1818-L1819) を使用しています。中継プロトコルは[既定の設定](https://docs.rs/iroh/1.7.0/iroh/endpoint/struct.Builder.html#method.min_relay_protocol_version)でバージョン 1 と 2 も許可しています。これらの旧版では、悪意のある中継サーバーによって通信が途切れるおそれがあります。[iroh 開発元の勧告](https://github.com/n0-computer/iroh/security/advisories/GHSA-6c8f-xpqm-ff3v)では、中継サーバーの更新後にプロトコルのバージョン 3 以上を必須にするよう推奨しています。
 - Windows 版の `cargo tree` に含まれる実行・ビルド用の依存パッケージ 361 件を [RustSec](https://rustsec.org/) の公開情報と照合しました。該当したのは [ttf-parser](https://rustsec.org/advisories/RUSTSEC-2026-0192.html) と [chrono](https://rustsec.org/advisories/RUSTSEC-2026-0543.html) の保守終了の通知です。この照合の対象は公開済みの情報に限られます。
 
 </details>
@@ -53,7 +60,7 @@ Windows 10 / 11（x64）向けの 3D アクションレースで、最大 8 台�
 
 ### 描画
 
-ゲーム本体は Rust で実装し、[描画](src/gpu.rs)には wgpu（Vulkan、DirectX 12）を使っています。
+ゲーム本体は Rust で実装し、[描画](src/gpu.rs)には wgpu を使っています。Windows では Vulkan または DirectX 12、Mac では Metal で描画します。
 
 日中の[空の色](shaders/sky.wgsl)は、大気中で太陽光がどのように散乱するかを計算して求めます。海のあるコースでは、波長の異なる波を GPU 上で合成し、波の傾きに合わせて[空を水面に映します](shaders/sea.wgsl)。
 

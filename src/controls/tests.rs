@@ -2,8 +2,50 @@ use super::*;
 use bindings::{Action::*,Layout};
 use crate::profile::Profile;
 fn sample(p:&mut Pad,g:&mut Game,buttons:u16,lx:i16,gas:u8,brake:u8)->(Input,CameraInput){
-    p.apply(g,XINPUT_GAMEPAD{wButtons:buttons,sThumbLX:lx,bRightTrigger:gas,bLeftTrigger:brake,..Default::default()},1./60.)
+    p.apply(g,PadState{buttons,lx,right_trigger:gas,left_trigger:brake,..Default::default()},1./60.)
 }
+
+#[test]
+fn trackpad_steps_rows_without_dropping_small_photo_changes(){
+    let mut g=Game::new(Profile::default(),false);
+    let mut c=Controls::default();
+    let start=g.selected;
+    c.scroll_pixels(&mut g,-25.,true);
+    c.scroll_pixels(&mut g,-8.,true);
+    c.scroll_pixels(&mut g,-23.,false);
+    assert_eq!(g.selected,start);
+    c.scroll_pixels(&mut g,-1.,false);
+    assert_eq!(g.selected,start+1);
+    c.scroll_pixels(&mut g,0.,false);
+    c.scroll_pixels(&mut g,18.,false);
+    c.scroll_pixels(&mut g,-10.,false);
+    c.scroll_pixels(&mut g,14.,false);
+    assert_eq!(g.selected,start+1);
+    c.scroll_pixels(&mut g,18.,false);
+    assert_eq!(g.selected,start);
+    g.screen=Screen::Photo;
+    g.photo.dist=10.;
+    c.scroll_pixels(&mut g,2.,true);
+    assert!(g.photo.dist<10.&&g.photo.dist>9.9);
+}
+
+#[test]
+fn disconnect_stops_solo_but_keeps_an_online_race_live(){
+    for online in [false,true]{
+        let mut g=Game::new(Profile::default(),false);
+        g.go_grid(g.preview(),0);g.ready();
+        if online{g.event.mode=crate::race::Mode::Duel;}
+        let mut p=Pad::default();
+        p.last=pad::START;p.direction=Some(Nav::Up);
+        g.pad=true;
+        p.disconnected(&mut g);
+        assert!(!g.pad);
+        assert_eq!(p.last,0);
+        assert_eq!(p.direction,None);
+        assert_eq!(g.screen,if online{Screen::Run}else{Screen::Pause});
+    }
+}
+
 #[test]
 fn remap_persistence(){
     let mut g=Game::new(Profile::default(),false);
@@ -17,7 +59,7 @@ fn remap_persistence(){
     g.select(5);g.act(Nav::Accept);g.capture_key(K::KeyG);
     let mut p=Pad::default();
     g.act(Nav::Next);g.act(Nav::Accept);
-    sample(&mut p,&mut g,XINPUT_GAMEPAD_A,0,0,0);
+    sample(&mut p,&mut g,pad::A,0,0,0);
     assert_eq!(g.bindings.waiting,None);assert_eq!(g.key_name(Jump),"A");
     assert_eq!(g.key_name(Boost),"B");
     g.act(Nav::Next);g.select(3);g.act(Nav::Right);assert!(g.profile.input.reverse);
@@ -29,17 +71,17 @@ fn remap_persistence(){
     assert_eq!((v.gas,v.stop,v.turn),(1.,0.,-1.));assert!(v.boost&&cam.rewind);
     held.release();
     assert_eq!(held.poll(&mut g,0.01).0.gas,0.);
-    let (v,_)=sample(&mut p,&mut g,XINPUT_GAMEPAD_B|XINPUT_GAMEPAD_RIGHT_SHOULDER,i16::MAX,0,255);
+    let (v,_)=sample(&mut p,&mut g,pad::B|pad::RIGHT_SHOULDER,i16::MAX,0,255);
     assert!(v.boost&&!v.slide&&g.up);assert_eq!(v.turn,1.);assert_eq!((v.gas,v.stop),(1.,0.));
-    let (v,cam)=sample(&mut p,&mut g,XINPUT_GAMEPAD_A|XINPUT_GAMEPAD_DPAD_LEFT,i16::MIN,255,0);
+    let (v,cam)=sample(&mut p,&mut g,pad::A|pad::DPAD_LEFT,i16::MIN,255,0);
     assert!(v.slide&&!v.boost&&cam.rewind);assert_eq!(v.turn,-1.);assert_eq!((v.gas,v.stop),(0.,1.));
-    sample(&mut p,&mut g,XINPUT_GAMEPAD_Y,0,0,0);
+    sample(&mut p,&mut g,pad::Y,0,0,0);
     assert_eq!(g.profile.camera,1);
-    sample(&mut p,&mut g,XINPUT_GAMEPAD_Y,0,0,0);
+    sample(&mut p,&mut g,pad::Y,0,0,0);
     assert_eq!(g.profile.camera,1);
-    sample(&mut p,&mut g,XINPUT_GAMEPAD_START,0,0,0);
+    sample(&mut p,&mut g,pad::START,0,0,0);
     assert_eq!(g.screen,Screen::Pause);
-    sample(&mut p,&mut g,XINPUT_GAMEPAD_B,0,0,0);
+    sample(&mut p,&mut g,pad::B,0,0,0);
     assert_eq!(g.screen,Screen::Run);
 }
 #[test]
@@ -71,16 +113,16 @@ fn extend_audio_controls(){
     for f in ["keys","buttons"]{v["input"][f].as_array_mut().unwrap().pop();}
     let old:Profile=serde_json::from_value(v).unwrap();
     assert_eq!(old.input.key(Gas),K::KeyM);
-    assert_eq!(old.input.bit(Jump),XINPUT_GAMEPAD_DPAD_RIGHT);
+    assert_eq!(old.input.bit(Jump),pad::DPAD_RIGHT);
     assert_ne!(old.input.key(Radio),K::KeyM);
-    assert_ne!(old.input.bit(Radio),XINPUT_GAMEPAD_DPAD_RIGHT);
+    assert_ne!(old.input.bit(Radio),pad::DPAD_RIGHT);
     let mut g=Game::new(Profile::default(),false);
     g.go_grid(g.preview(),0);g.ready();
     let mut pad=Pad::default();
     let count=crate::audio::PLAYLIST.len()-1;
     for id in 0..count{
-        sample(&mut pad,&mut g,XINPUT_GAMEPAD_DPAD_RIGHT,0,0,0);
-        sample(&mut pad,&mut g,XINPUT_GAMEPAD_DPAD_RIGHT,0,0,0);
+        sample(&mut pad,&mut g,pad::DPAD_RIGHT,0,0,0);
+        sample(&mut pad,&mut g,pad::DPAD_RIGHT,0,0,0);
         assert_eq!(crate::audio::music_index(&g),(id+2)%count);
         sample(&mut pad,&mut g,0,0,0,0);
     }

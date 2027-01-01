@@ -103,10 +103,10 @@ const KEYS:&[(K,&str)]=&[
     (K::F10,"F10"),
 ];
 pub const DIGITAL:[(u16,&str);13]=[
-    (XINPUT_GAMEPAD_B,"B"),(XINPUT_GAMEPAD_A,"A"),(XINPUT_GAMEPAD_LEFT_SHOULDER,"LB"),(XINPUT_GAMEPAD_RIGHT_SHOULDER,"RB"),
-    (XINPUT_GAMEPAD_X,"X"),(XINPUT_GAMEPAD_Y,"Y"),(XINPUT_GAMEPAD_RIGHT_THUMB,"RS"),(XINPUT_GAMEPAD_DPAD_LEFT,"D-PAD L"),
-    (XINPUT_GAMEPAD_BACK,"VIEW"),(XINPUT_GAMEPAD_DPAD_UP,"D-PAD U"),(XINPUT_GAMEPAD_DPAD_DOWN,"D-PAD D"),
-    (XINPUT_GAMEPAD_LEFT_THUMB,"LS"),(XINPUT_GAMEPAD_DPAD_RIGHT,"D-PAD R"),
+    (pad::B,"B"),(pad::A,"A"),(pad::LEFT_SHOULDER,"LB"),(pad::RIGHT_SHOULDER,"RB"),
+    (pad::X,"X"),(pad::Y,"Y"),(pad::RIGHT_THUMB,"RS"),(pad::DPAD_LEFT,"D-PAD L"),
+    (pad::BACK,"VIEW"),(pad::DPAD_UP,"D-PAD U"),(pad::DPAD_DOWN,"D-PAD D"),
+    (pad::LEFT_THUMB,"LS"),(pad::DPAD_RIGHT,"D-PAD R"),
 ];
 #[derive(Clone,Debug,Serialize,Deserialize,Copy)]
 #[serde(default)]
